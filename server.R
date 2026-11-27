@@ -206,10 +206,8 @@ server = function(input, output, session) {
     n         = length(x_vals)
     mean_time = mean(x_vals)
 
-    # 2. Automatic bandwidth selector (SJ vs nrd0) multiplied by slider adjust
-    bw_method = if (!is.null(input$bw_method)) input$bw_method else "SJ"
-    base_bw   = if (bw_method == "SJ") bw.SJ(x_vals) else bw.nrd0(x_vals)
-    h         = input$bandwidth * base_bw
+    # 2. Default R bandwidth (bw.nrd0) multiplied by slider adjust
+    h = input$bandwidth * bw.nrd0(x_vals)
     
     if (input$race_pace_kernel == "custom") {
       margin = 4 * h
@@ -218,18 +216,31 @@ server = function(input, output, session) {
       
       d = list(x = grid, y = y_vals)
     } else {
-      d = density(x_vals, bw = bw_method, adjust = input$bandwidth, kernel = input$race_pace_kernel)
+      d = density(x_vals, adjust = input$bandwidth, kernel = input$race_pace_kernel)
     }
     
+    x_range = range(c(d$x, x_vals))
+
+    # Split canvas into 2 stacked panels: KDE on top (72%), Horizontal Boxplot below (28%)
+    old_par = par(no.readonly = TRUE)
+    on.exit({
+      layout(1)
+      par(old_par)
+    })
+    layout(matrix(c(1, 2), nrow = 2, ncol = 1), heights = c(3, 1.2))
+
+    # --- Panel 1: KDE Plot ---
+    par(mar = c(2.2, 4.1, 3.2, 2.1))
     plot(d$x, d$y,
          type = "l",
+         xlim = x_range,
          col  = team_color,
          lwd  = 2,                        
-         xlab = "Lap Time (sec)",         
+         xlab = "",         
          ylab = "Density",                
          main = paste0("Race Pace: ", driver_name,
                        " | Kernel: ", input$race_pace_kernel,
-                       " | h = ", round(h, 2), "s (", bw_method, ")")
+                       " | h = ", round(h, 2), "s")
     )
     # Usa adjustcolor() con trasparenza (0.4) così i singoli kernel sotto si vedono benissimo!
     polygon(d$x, d$y, col = adjustcolor(team_color, alpha.f = 0.4), border = "black", lwd = 2)
@@ -251,6 +262,16 @@ server = function(input, output, session) {
         lines(d$x, k_y, col = adjustcolor("black", alpha.f = 0.35), lty = 2, lwd = 1)
       }
     }
+
+    # --- Panel 2: Aligned Horizontal Boxplot ---
+    par(mar = c(4.2, 4.1, 0.5, 2.1))
+    boxplot(x_vals,
+            horizontal = TRUE,
+            ylim       = x_range,
+            col        = adjustcolor(team_color, alpha.f = 0.4),
+            border     = "black",
+            pch        = 19,
+            xlab       = "Lap Time (sec)")
     
   })
 
